@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Frontend FastAPI</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; }
+        .oculto { display: none; }
+        input, button { margin: 5px; padding: 8px; }
+        #listaPeliculas { margin-top: 20px; }
+    </style>
+</head>
+<body>
+    <h1>Mi API de Películas</h1>
+
+    <!-- Login -->
+    <div id="seccionLogin">
+        <h2>Login</h2>
+        <input type="email" id="email" placeholder="Email" value="briandevita16@gmail.com">
+        <input type="password" id="password" placeholder="Contraseña" value="123">
+        <button onclick="login()">Entrar</button>
+        <p id="errorLogin" style="color:red;"></p>
+    </div>
+
+    <!-- CRUD (oculto hasta loguearse) -->
+    <div id="seccionCrud" class="oculto">
+        <h2>Películas</h2>
+        <button onclick="cargarPeliculas()">Refrescar Lista</button>
+        <button onclick="logout()">Cerrar Sesión</button>
+        
+        <div id="listaPeliculas"></div>
+
+        <h3>Agregar Película</h3>
+        <input type="text" id="nuevoTitulo" placeholder="Título">
+        <input type="text" id="nuevoOverview" placeholder="Descripción">
+        <input type="number" id="nuevoYear" placeholder="Año" value="2024">
+        <input type="number" id="nuevoRating" placeholder="Rating (1-10)" step="0.1" value="7.5">
+        <input type="text" id="nuevoCategory" placeholder="Categoría">
+        <button onclick="crearPelicula()">Crear</button>
+    </div>
+
+    <script>
+        const API_URL = 'https://mi-api-fastapi-acwm.onrender.com'; // <--- CAMBIA ESTO
+        let token = localStorage.getItem('token');
+
+        // Si ya hay token, mostrar CRUD
+        if (token) {
+            document.getElementById('seccionLogin').classList.add('oculto');
+            document.getElementById('seccionCrud').classList.remove('oculto');
+            cargarPeliculas();
+        }
+
+        async function login() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const res = await fetch(`${API_URL}/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, password })
+            });
+            if (res.ok) {
+                const data = await res.json();
+                token = data.token;
+                localStorage.setItem('token', token);
+                document.getElementById('seccionLogin').classList.add('oculto');
+                document.getElementById('seccionCrud').classList.remove('oculto');
+                cargarPeliculas();
+            } else {
+                document.getElementById('errorLogin').innerText = 'Credenciales incorrectas';
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('token');
+            location.reload();
+        }
+
+        async function cargarPeliculas() {
+            const res = await fetch(`${API_URL}/movies`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (res.status === 401 || res.status === 403) {
+                logout();
+                return;
+            }
+            const peliculas = await res.json();
+            const div = document.getElementById('listaPeliculas');
+            div.innerHTML = '<ul>' + peliculas.map(p => 
+                `<li><strong>${p.title}</strong> (${p.year}) - Rating: ${p.rating} 
+                <button onclick="eliminarPelicula(${p.id})">Eliminar</button></li>`
+            ).join('') + '</ul>';
+        }
+
+        async function crearPelicula() {
+            const body = {
+                title: document.getElementById('nuevoTitulo').value,
+                overview: document.getElementById('nuevoOverview').value,
+                year: parseInt(document.getElementById('nuevoYear').value),
+                rating: parseFloat(document.getElementById('nuevoRating').value),
+                category: document.getElementById('nuevoCategory').value
+            };
+            const res = await fetch(`${API_URL}/movies`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify(body)
+            });
+            if (res.ok) {
+                alert('Película creada');
+                cargarPeliculas();
+            } else {
+                alert('Error al crear (verifica los campos)');
+            }
+        }
+
+        async function eliminarPelicula(id) {
+            if (!confirm('¿Eliminar?')) return;
+            const res = await fetch(`${API_URL}/movies/${id}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (res.ok) cargarPeliculas();
+        }
+    </script>
+</body>
+</html>
